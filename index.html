@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Sistem Gudang Data - MySQL Version</title>
+<style>
+:root{--bg:#f6fbff;--card:#ffffff;--accent:#4b6eff;--muted:#6b7280}
+body{font-family:Inter,ui-sans-serif,system-ui,Arial;margin:0;background:var(--bg);color:#0b1220}
+.container{max-width:1100px;margin:28px auto;padding:20px}
+header{display:flex;gap:16px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:20px}
+.grid{display:grid;grid-template-columns:360px 1fr;gap:18px;margin-top:18px}
+.card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(20,30,80,0.06)}
+input,textarea,button{border:1px solid #e6eef8;padding:8px;border-radius:8px;font-size:14px;width:100%}
+label{font-size:13px;color:var(--muted)}
+.names-list{max-height:520px;overflow:auto;padding-top:6px}
+.group{margin-bottom:8px}
+.letter{font-weight:700;padding:6px 8px;background:#eef5ff;border-radius:8px;display:inline-block}
+.item{padding:8px 10px;border-radius:8px;margin-top:6px;cursor:pointer}
+.item:hover{background:#f0f6ff}
+.btn{background:var(--accent);color:white;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(75,110,255,0.12)}
+.modal{position:fixed;inset:0;background:rgba(11,17,32,0.5);display:none;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px)}
+.modal.open{display:flex}
+.modal-card{width:100%;max-width:480px;background:var(--card);padding:18px;border-radius:12px;box-shadow:0 10px 30px rgba(5,10,30,0.3)}
+.small{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>Sistem Gudang Data — MySQL Edition</h1>
+<button id="addBtn" class="btn">+ Tambah Data</button>
+</header>
+<div class="grid">
+<div class="card">
+<input id="filter" placeholder="Cari nama..." style="margin-bottom:8px"/>
+<div class="names-list" id="namesList"></div>
+</div>
+<div class="card">
+<h3>Petunjuk</h3>
+<p>Klik nama untuk melihat QR-nya. Scan QR akan membuka data lengkap dari server.</p>
+</div>
+</div>
+</div>
+<div id="modalRegister" class="modal">
+<div class="modal-card">
+<h3>Tambah Data</h3>
+<form id="registerForm">
+<label>Nama Lengkap</label><input id="name" required>
+<label>No HP</label><input id="phone">
+<label>No Identitas</label><input id="nid">
+<label>Email</label><input id="email" type="email">
+<label>Alamat</label><textarea id="address"></textarea>
+<div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
+<button type="button" id="closeReg" class="btn ghost">Batal</button>
+<button type="submit" class="btn">Simpan</button>
+</div>
+</form>
+</div>
+</div>
+<div id="modalQR" class="modal">
+<div class="modal-card" style="text-align:center">
+<h3 id="qrName"></h3>
+<div id="qrcode"></div>
+<div style="margin-top:10px;display:flex;gap:8px;justify-content:center">
+<button id="downloadQR" class="btn">Unduh QR</button>
+<button id="closeQR" class="btn ghost">Tutup</button>
+</div>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const namesList=document.getElementById('namesList');const filter=document.getElementById('filter');
+const modalReg=document.getElementById('modalRegister');const modalQR=document.getElementById('modalQR');let data=[];
+async function loadData(){const res=await fetch('api/load.php');data=await res.json();renderList();}
+async function saveData(obj){const res=await fetch('api/save.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
+const out=await res.json();if(out.success){alert('Data berhasil disimpan!');await loadData();modalReg.classList.remove('open');}else alert('Gagal: '+(out.message||''));}
+function renderList(){const q=filter.value.toLowerCase();const grouped={};data.forEach(it=>{if(q&&!it.name.toLowerCase().includes(q))return;
+const f=it.name.charAt(0).toUpperCase();if(!grouped[f])grouped[f]=[];grouped[f].push(it);});const letters=Object.keys(grouped).sort();
+namesList.innerHTML='';if(!letters.length){namesList.innerHTML='<div class="small">Tidak ada data</div>';return;}
+letters.forEach(l=>{const g=document.createElement('div');g.className='group';const head=document.createElement('div');
+head.className='letter';head.textContent=l;g.appendChild(head);grouped[l].forEach(it=>{const d=document.createElement('div');
+d.className='item';d.textContent=it.name;d.onclick=()=>openQR(it);g.appendChild(d);});namesList.appendChild(g);});}
+function openQR(it){document.getElementById('qrName').textContent=it.name;const qrcodeEl=document.getElementById('qrcode');qrcodeEl.innerHTML='';
+const url=location.origin+location.pathname+'#id='+encodeURIComponent(it.uid);new QRCode(qrcodeEl,{text:url,width:180,height:180});
+document.getElementById('downloadQR').onclick=()=>{const img=qrcodeEl.querySelector('img');if(img){const a=document.createElement('a');
+a.href=img.src;a.download=it.name.replace(/\s+/g,'_')+'_QR.png';a.click();}};modalQR.classList.add('open');}
+document.getElementById('addBtn').onclick=()=>modalReg.classList.add('open');document.getElementById('closeReg').onclick=()=>modalReg.classList.remove('open');
+document.getElementById('closeQR').onclick=()=>modalQR.classList.remove('open');
+document.getElementById('registerForm').onsubmit=async e=>{e.preventDefault();const obj={uid:'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),
+name:document.getElementById('name').value.trim(),phone:document.getElementById('phone').value.trim(),nid:document.getElementById('nid').value.trim(),
+email:document.getElementById('email').value.trim(),address:document.getElementById('address').value.trim()};if(!obj.name){alert('Nama wajib diisi');return;}
+await saveData(obj);e.target.reset();};filter.oninput=renderList;async function checkHash(){if(location.hash.startsWith('#id=')){const id=decodeURIComponent(location.hash.slice(4));
+const res=await fetch('api/get.php?id='+id);const it=await res.json();if(it&&!it.error)openQR(it);}}loadData();checkHash();
+</script>
+</body>
+</html>
